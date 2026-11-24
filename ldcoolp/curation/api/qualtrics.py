@@ -720,7 +720,7 @@ class Qualtrics:
 
         citation_list = [content for content in str_list[0:-2]]
         citation_list.append(f"{str_list[-2]} {str_list[-1]}")
-        citation_list = ' <br> '.join(citation_list)
+        citation_list = '<br>'.join(citation_list)
 
         # summary
         figshare_description = df_curation['item']['description']
@@ -740,11 +740,11 @@ class Qualtrics:
 
         # links
         if not df_curation['item']['references']:  # not empty case
-            links = " <br> ".join(df_curation['item']['references'])
+            links = "<br>".join(df_curation['item']['references'])
             query_str_dict['links'] = links
 
-        # query_str_encode = str(query_str_dict).encode('base64', 'strict')
-        q_eed = base64.urlsafe_b64encode(json.dumps(query_str_dict).encode()).decode()
+        enc_str = json.dumps(query_str_dict).encode("utf-8")
+        q_eed = base64.urlsafe_b64encode(enc_str).decode("utf-8")
 
         full_url = f"{self.dict['generate_url']}{self.readme_survey_id}?" + \
                    'Q_EED=' + q_eed
@@ -815,26 +815,26 @@ class Qualtrics:
         if response_df.empty:
             self.log.warn("Empty DataFrame")
             self.log.info("Filling with empty content")
-            qualtrics_dict = {}
+            readme_dict = {}
             for field in readme_custom_content:
-                qualtrics_dict[field] = 'nan'
-            qualtrics_dict['references'] = []
+                readme_dict[field] = 'nan'
+            readme_dict['references'] = []
         else:
-            qualtrics_dict = df_to_dict_single(response_df[readme_custom_content])
-            for key in qualtrics_dict.keys():
-                if isinstance(qualtrics_dict[key], float):
-                    qualtrics_dict[key] = str(qualtrics_dict[key])
+            readme_dict = df_to_dict_single(response_df[readme_custom_content])
+            for key in readme_dict.keys():
+                if isinstance(readme_dict[key], float):
+                    readme_dict[key] = str(readme_dict[key])
 
             # Separate cite, contrib for list style
             for field in ['cite', 'contrib']:
-                if qualtrics_dict[field] != 'nan':
-                    qualtrics_dict[field] = qualtrics_dict[field].split('\n')
+                if readme_dict[field] != 'nan':
+                    readme_dict[field] = readme_dict[field].split('\n')
 
             # Markdown files, materials
             for field in ['files', 'materials']:
-                if qualtrics_dict[field] != 'nan':
-                    if qualtrics_dict[field][0] == "'":
-                        qualtrics_dict[field] = qualtrics_dict[field][1:]
+                if readme_dict[field] != 'nan':
+                    if readme_dict[field][0] == "'":
+                        readme_dict[field] = readme_dict[field][1:]
                         self.log.debug(f"Removing extra single quote in {field} entry")
 
         # Retrieve corresponding author info and append
@@ -850,18 +850,17 @@ class Qualtrics:
         # Possible improvement: method to find the correct QID for corresponding
         # author question.
         DA_dict: list[str] = self.da_metadata["merged_qa"]["QID7"]["answer"]
-        qualtrics_dict["corr_author_fullname"] = DA_dict[0]
-        qualtrics_dict["corr_author_email"] = DA_dict[1]
-        qualtrics_dict["corr_author_affil"] = DA_dict[2]
+        readme_dict["corr_author_fullname"] = DA_dict[0]
+        readme_dict["corr_author_email"] = DA_dict[1]
+        readme_dict["corr_author_affil"] = DA_dict[2]
 
         # Save Qualtrics README metadata
         if save_metadata:
             out_file_prefix = "qualtrics_readme_original_" + \
                               f"{dn.name_dict['article_id']}"
-            self.save_metadata(qualtrics_dict, dn,
-                               out_file_prefix=out_file_prefix)
+            self.save_metadata(readme_dict, dn, out_file_prefix=out_file_prefix)
 
-        return qualtrics_dict
+        return readme_dict
 
     def save_metadata(self, response_dict: dict, dn: DepositorName,
                       out_file_prefix: str = 'qualtrics'):
