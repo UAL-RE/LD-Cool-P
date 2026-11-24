@@ -95,7 +95,7 @@ class Qualtrics:
     `generate_readme_url(dn)`
         Generate URL for README tool using Q_EED option
 
-    `retrieve_qualtrics_readme(dn, ResponseId="", save_metadata=False)`
+    `fetch_readme_response(dn, save_metadata=False)`
         Retrieve response to Qualtrics README form
     """
 
@@ -222,7 +222,7 @@ class Qualtrics:
                 print(buffer.getvalue(), file=f)
         buffer.close()
 
-    def _handle_api_json_response(self, response: requests.Response) -> dict[str, Any]:
+    def handle_api_json_response(self, response: requests.Response) -> dict[str, Any]:
         """
         Handle and validate a Qualtrics API response.
 
@@ -260,7 +260,7 @@ class Qualtrics:
 
         response = requests.get(url, headers=self.headers)
 
-        return self._handle_api_json_response(response)
+        return self.handle_api_json_response(response)
 
     def start_response_export(self, survey_id: str, payload: dict[str, Any]) -> tuple[str, str]:
         """
@@ -277,7 +277,7 @@ class Qualtrics:
 
         url = self.endpoint(f"surveys/{survey_id}/export-responses")
         response = requests.post(url, headers=self.headers, json=payload)
-        result: dict[str, Any] = self._handle_api_json_response(response)
+        result: dict[str, Any] = self.handle_api_json_response(response)
 
         return result.get("progressId", ""), result.get("status", "")
 
@@ -299,7 +299,7 @@ class Qualtrics:
         self.log.info("Checking export progress")
         while True:
             response = requests.get(url, headers=self.headers)
-            result: dict[str, Any] = self._handle_api_json_response(response)
+            result: dict[str, Any] = self.handle_api_json_response(response)
             status: str = result.get("status", "")
 
             if status == "complete":
@@ -471,7 +471,7 @@ class Qualtrics:
 
         response = requests.get(url, headers=self.headers)
 
-        return self._handle_api_json_response(response)
+        return self.handle_api_json_response(response)
 
     def process_survey_response(self, raw_response: dict[str, Any]) -> dict[str, Any]:
         """
@@ -542,7 +542,7 @@ class Qualtrics:
 
         return merged_qa, embedded_data
 
-    def _fetch_deposit_agreement_metadata(self, dn: DepositorName) -> dict[str, Any]:
+    def fetch_deposit_agreement_metadata(self, dn: DepositorName) -> dict[str, Any]:
         """
         Helper to fetch deposit agreement metadata if not already loaded in memory.
         Searches through configured surveys, finds the matching response, and merges QA.
@@ -631,7 +631,7 @@ class Qualtrics:
         self.log.info("** GENERATING DEPOSIT AGREEMENT (Version 2.0) **")
 
         try:
-            self.da_metadata = self._fetch_deposit_agreement_metadata(dn)
+            self.da_metadata = self.fetch_deposit_agreement_metadata(dn)
         except ValueError as e:
             self.log.error(f"Error fetching deposit agreement metadata: {e}")
             raise
@@ -725,13 +725,16 @@ class Qualtrics:
         # summary
         figshare_description = df_curation['item']['description']
 
-        query_str_dict = {'article_id': dn.name_dict['article_id'],
-                          'curation_id': dn.name_dict['curation_id'],
-                          'title': dn.name_dict['title'],
-                          'depositor_name': dn.name_dict['simplify_fullName'],
-                          'preferred_citation': citation_list,
-                          'license': df_curation['item']['license']['name'],
-                          'summary': figshare_description}
+        query_str_dict = {
+            "article_id": dn.name_dict["article_id"],
+            "curation_id": dn.name_dict["curation_id"],
+            "title": dn.name_dict["title"],
+            "depositor_name": dn.name_dict["simplify_fullName"],
+            "preferred_citation": citation_list,
+            "license": df_curation["item"]["license"]["name"],
+            "summary": figshare_description
+        }
+
         # doi
         if not df_curation['item']['doi']:  # empty case
             query_str_dict['doi'] = f"https://doi.org/10.25422/azu.data.{dn.name_dict['article_id']}"
@@ -785,8 +788,7 @@ class Qualtrics:
                 self.log.warn("Multiple entries found")
                 raise ValueError
 
-    def retrieve_qualtrics_readme(self, dn: DepositorName, ResponseId: str ="",
-                                  save_metadata: bool = False):
+    def fetch_readme_response(self, dn: DepositorName, save_metadata: bool = False):
         """Retrieve response to Qualtrics README form"""
 
         if ResponseId:
@@ -840,7 +842,7 @@ class Qualtrics:
         # Retrieve corresponding author info and append
         self.log.info("Appending Deposit Agreement's Corresponding Author metadata")
         try:
-            self.da_metadata = self._fetch_deposit_agreement_metadata(dn)
+            self.da_metadata = self.fetch_deposit_agreement_metadata(dn)
         except ValueError as e:
             self.log.error(f"Error fetching corresponding author metadata: {e}")
             raise
@@ -856,8 +858,7 @@ class Qualtrics:
 
         # Save Qualtrics README metadata
         if save_metadata:
-            out_file_prefix = "qualtrics_readme_original_" + \
-                              f"{dn.name_dict['article_id']}"
+            out_file_prefix = f"qualtrics_readme_original_{dn.name_dict['article_id']}"
             self.save_metadata(readme_dict, dn, out_file_prefix=out_file_prefix)
 
         return readme_dict
