@@ -262,7 +262,7 @@ class Qualtrics:
 
         return self._handle_api_json_response(response)
 
-    def start_response_export(self, survey_id: str) -> tuple[str, str]:
+    def start_response_export(self, survey_id: str, payload: dict[str, Any]) -> tuple[str, str]:
         """
         Initiate an asynchronous response export for a Qualtrics survey.
 
@@ -271,22 +271,11 @@ class Qualtrics:
         the progress tracking ID and initial export status.
 
         :param survey_id: The Qualtrics survey ID (e.g., beginning with SV_*).
+        :param payload: The JSON payload containing export configuration options.
         :return: A tuple containing (progress ID, initial status).
         """
 
         url = self.endpoint(f"surveys/{survey_id}/export-responses")
-        payload = {
-            "format": "csv",  # Allowed values: csv, json, ndjson, spss, tsv, xml
-            "compress": True,  # Compress the final export file as a ZIP file unless the export is small.
-            "limit": 25,  # Maximum number of responses to export.
-            "useLabels": True,  # Not for json, ndjson format - Export the answer choice text instead of its numeric value.
-            # NOTE: See https://api.qualtrics.com/6b00592b9c013-start-response-export#request-body
-            # for additional options. Customize this payload as much as needed.
-            "embeddedDataIds": self.dict.get("embedded_data_ids", []),
-            "questionIds": self.dict.get("question_ids", []),
-            "surveyMetadataIds": self.dict.get("survey_metadata_ids", []),
-        }
-
         response = requests.post(url, headers=self.headers, json=payload)
         result: dict[str, Any] = self._handle_api_json_response(response)
 
@@ -561,15 +550,26 @@ class Qualtrics:
         if self.da_metadata:
             return self.da_metadata
 
+        payload = {
+            "format": "csv",  # Allowed values: csv, json, ndjson, spss, tsv, xml
+            "compress": True,  # Compress the final export file as a ZIP file unless the export is small.
+            "limit": 25,  # Maximum number of responses to export.
+            "useLabels": True,  # Not for json, ndjson format - Export the answer choice text instead of its numeric value.
+            # NOTE: See https://api.qualtrics.com/6b00592b9c013-start-response-export#request-body
+            # for additional options. Customize this payload as much as needed.
+            "embeddedDataIds": self.dict.get("da_embedded_data_ids", []),
+            "questionIds": self.dict.get("da_question_ids", []),
+            "surveyMetadataIds": self.dict.get("da_metadata_ids", []),
+        }
+
         survey_id = None
         response_id = None
-
-        filter_by = {"article_id": dn.article_id}
+        filter_by = {"article_id": str(dn.article_id), "curation_id": str(dn.curation_id)}
 
         for s_id in self.survey_ids:
             self.log.info(f"Fetching DA metadata for survey_id: {s_id} ...")
             try:
-                progress_id, status = self.start_response_export(s_id)
+                progress_id, status = self.start_response_export(s_id, payload)
                 file_id = self.check_export_progress_and_get_file_id(s_id, progress_id)
                 response_df = self.get_responses_from_file(s_id, file_id)
 
@@ -580,7 +580,7 @@ class Qualtrics:
                 response_id = self.get_matching_response_id(response_df, filter_by)
                 if response_id:
                     survey_id = s_id
-                    response_id = response_id
+                    response_id = response_id  # NOTE: This line is redundant.
                     self.log.info(f"    Matched Response ID: {response_id}")
                     break
                 else:
