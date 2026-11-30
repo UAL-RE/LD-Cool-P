@@ -179,11 +179,11 @@ class Qualtrics:
         if response.status_code == 200:
             return res.get("result", {})
 
-        if res["meta"]["httpStatus"] != "200 - OK":
-            status = res["meta"]["httpStatus"]
-            err_res = res["meta"].get("error", {}).get("errorMessage", "Unknown error")
-            err_msg = f"Qualtrics Error: {status}: {err_res}"
-            raise Exception(err_msg)  # WARN: Raises exception
+        # Otherwise, log the error and raise an exception
+        status = res["meta"]["httpStatus"]
+        err_res = res["meta"].get("error", {}).get("errorMessage", "Unknown error")
+        err_msg = f"Qualtrics Error: {status}: {err_res}"
+        raise Exception(err_msg)  # WARN: Raises exception
 
     def get_raw_survey(self, survey_id: str) -> dict[str, Any]:
         """
