@@ -15,7 +15,6 @@ import pandas as pd
 # URL handling
 import requests
 import json
-from urllib.parse import quote, urlencode
 
 # Convert single-entry DataFrame to dictionary
 from ldcoolp.curation import metadata
@@ -368,7 +367,7 @@ class Qualtrics:
         filtered_response_length = len(response_data)
         self.log.info(f"{filtered_response_length} response(s) found.")
 
-        self.pandas_write_buffer(response_data)
+        # self.pandas_write_buffer(response_data)
 
         if filtered_response_length == 1:
             return str(response_data["ResponseId"].iloc[0])
