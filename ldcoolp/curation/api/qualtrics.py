@@ -1,10 +1,9 @@
 import time
-from typing import Any, Tuple
+from typing import Any
 
 # NOTE: Refactor to use pathlib.Path instead of os.path for modern path handling
 from os.path import join
 import io
-from os import remove
 
 # base64 encoding/decoding
 import base64
@@ -19,7 +18,6 @@ import json
 from urllib.parse import quote, urlencode
 
 # Convert single-entry DataFrame to dictionary
-from ldcoolp.curation import df_to_dict_single
 from ldcoolp.curation import metadata
 from ldcoolp.admin import move
 
@@ -37,11 +35,6 @@ from ..pdf_generator import DepositAgreementBuilder
 
 # for quote and urlencode
 url_safe = '/ {},:"?=@%&'
-
-# Column order for markdown print-out of Qualtrics table
-readme_cols_order = ['ResponseId', 'SurveyID', 'article_id', 'curation_id']
-
-readme_custom_content = ['cite', 'summary', 'files', 'materials', 'contrib', 'notes']
 
 
 class Qualtrics:
@@ -72,9 +65,6 @@ class Qualtrics:
 
     survey_id : str
         Qualtrics survey ID, begins as SV_*
-
-    file_format : str
-        Type of format for export response.  Using CSV
 
     Methods
     -------
@@ -119,9 +109,12 @@ class Qualtrics:
         }
 
         self.survey_ids = self.dict['survey_id']
-        self.file_format = 'csv'
 
         self.readme_survey_id = self.dict['readme_survey_id']
+        self.label_map = {
+            item.split("-")[0]: item.split("-")[1]
+            for item in self.dict.get("readme_qa_label_map", [])
+        }
 
         # Initialize Deposit Agreement info
         self.da_response_id: str = ''
@@ -157,60 +150,6 @@ class Qualtrics:
 
         return survey_dict
 
-    def get_survey_responses(self, survey_id, verbose=False):
-        """Retrieve pandas DataFrame containing responses for a survey"""
-
-        progress_status = "inProgress"
-
-        download_url = self.endpoint(f"surveys/{survey_id}/export-responses")
-
-        # Create Data Export
-        download_payload = {"format": self.file_format}
-        download_response = issue_request("POST", download_url, data=download_payload,
-                                          headers=self.headers)
-        progress_id = download_response["result"]["progressId"]
-
-        # Check on Data Export Progress and waiting until export is ready
-        while progress_status != "complete" and progress_status != "failed":
-            if verbose:
-                self.log.debug(f"progress_status: {progress_status}")
-            check_url = join(download_url, progress_id)
-            check_response = issue_request("GET", check_url, headers=self.headers)
-            check_progress = check_response["result"]["percentComplete"]
-            if verbose:
-                self.log.debug(f"Download is {str(check_progress)}% complete")
-            progress_status = check_response["result"]["status"]
-
-        # Check for error
-        if progress_status == "failed":
-            err = "export failed"
-            self.log.warn(err)
-            raise Exception(err)
-
-        file_id = check_response["result"]["fileId"]
-
-        # Retrieve zipfile and extract and read in CSV into pandas DataFrame
-        download_url = join(download_url, f'{file_id}/file')
-        requestDownload = requests.request("GET", download_url, headers=self.headers, stream=True)
-        input_zip = zipfile.ZipFile(io.BytesIO(requestDownload.content))
-        csv_filename = input_zip.namelist()[0]
-        input_zip.extract(csv_filename)
-
-        response_df = pd.read_csv(csv_filename)
-        remove(csv_filename)
-
-        return response_df
-
-    def get_survey_response(self, survey_id: str, ResponseId: str) -> pd.DataFrame:
-        """
-        Return pandas DataFrame for a given ResponseId from survey_id
-        """
-        qualtrics_df = self.get_survey_responses(survey_id)
-        response_df = qualtrics_df[(qualtrics_df['ResponseId'] == ResponseId)]
-        if not response_df.empty:
-            self.log.info(f"Match found with {ResponseId}")
-        return response_df
-
     def pandas_write_buffer(self, df):
         """Write pandas content via to_markdown() to logfile"""
 
@@ -234,16 +173,16 @@ class Qualtrics:
         :return: A dictionary containing the response result data.
         """
 
-        response.raise_for_status()  # WARN: Raises exception
         res: dict[str, Any] = response.json()  # WARN: Raises exception
+
+        if response.status_code == 200:
+            return res.get("result", {})
 
         if res["meta"]["httpStatus"] != "200 - OK":
             status = res["meta"]["httpStatus"]
             err_res = res["meta"].get("error", {}).get("errorMessage", "Unknown error")
             err_msg = f"Qualtrics Error: {status}: {err_res}"
             raise Exception(err_msg)  # WARN: Raises exception
-
-        return res.get("result", {})
 
     def get_raw_survey(self, survey_id: str) -> dict[str, Any]:
         """
@@ -422,32 +361,38 @@ class Qualtrics:
                 continue
             response_data = response_data[response_data[key] == value].copy()
 
-        response_data.sort_values(by=["EndDate"], ascending=[False], inplace=True)
+        response_data.sort_values(by=["RecordedDate"], ascending=[False], inplace=True)
+        response_data.reset_index(drop=True, inplace=True)
 
         filtered_response_length = len(response_data)
         self.log.info(f"{filtered_response_length} response(s) found.")
+
+        self.pandas_write_buffer(response_data)
 
         if filtered_response_length == 1:
             return str(response_data["ResponseId"].iloc[0])
 
         if filtered_response_length > 1:
-            self.log.info("Multiple responses found:")
             for sl, records in enumerate(response_data.to_dict(orient="records")):
                 self.log.info(f"\n    {sl: >2}:    {records}")
 
-            # User input to select the response index
-            selection = input(
-                "\nEnter the index of the response to select "
-                "(or press Enter to select the latest response):\n"
-            )
-            if not selection:
-                self.log.info("No input provided. Selecting the latest response.")
-                selection = "0"
-            elif not selection.isdigit() or int(selection) < 0 or int(selection) >= filtered_response_length:
-                self.log.warning("Invalid input. Selecting the latest response.")
-                selection = "0"
+            if self.interactive:
+                # User input to select the response index
+                selection = input(
+                    "\nEnter the index of the response to select "
+                    "(or press Enter to select the latest response):\n"
+                )
+                if not selection:
+                    self.log.info("No input provided. Selecting the latest response.")
+                    selection = "0"
+                elif not selection.isdigit() or int(selection) < 0 or int(selection) >= filtered_response_length:
+                    self.log.warning("Invalid input. Selecting the latest response.")
+                    selection = "0"
+                else:
+                    self.log.info(f"Selected response index: {selection}")
             else:
-                self.log.info(f"Selected response index: {selection}")
+                self.log.info("Non-interactive mode. Selecting the latest response.")
+                selection = "0"
 
             return str(response_data["ResponseId"].iloc[int(selection)])
 
@@ -569,7 +514,7 @@ class Qualtrics:
         for s_id in self.survey_ids:
             self.log.info(f"Fetching DA metadata for survey_id: {s_id} ...")
             try:
-                progress_id, status = self.start_response_export(s_id, payload)
+                progress_id, _ = self.start_response_export(s_id, payload)
                 file_id = self.check_export_progress_and_get_file_id(s_id, progress_id)
                 response_df = self.get_responses_from_file(s_id, file_id)
 
@@ -580,7 +525,6 @@ class Qualtrics:
                 response_id = self.get_matching_response_id(response_df, filter_by)
                 if response_id:
                     survey_id = s_id
-                    response_id = response_id  # NOTE: This line is redundant.
                     self.log.info(f"    Matched Response ID: {response_id}")
                     break
                 else:
@@ -646,44 +590,6 @@ class Qualtrics:
             self.da_metadata, dn, out_file_prefix=f"deposit_agreement_original_{dn.article_id}"
         )
 
-    def survey_specific(self, dn_dict: dict) -> Tuple[str, dict]:
-        """
-        Handles survey specifics for Qualtrics Deposit Agreement form
-        Used by generate_url method
-
-        :param dn_dict: DepositorName dictionary
-        :return: survey_id and dict for Qualtrics links
-        """
-
-        populate_response_dict = dict()  # init
-
-        def _std_populate_response_dict():
-            populate_response_dict['QID4'] = {
-                "1": dn_dict['fullName'],
-                "2": dn_dict['depositor_email']
-            }
-
-        survey_id_idx = 0
-        if 'survey_email' not in self.dict:
-            self.log.debug("No survey_email settings")
-
-            _std_populate_response_dict()
-        else:
-            if dn_dict['depositor_email'] in self.dict['survey_email']:
-                survey_id_idx = self.dict['survey_email'].index(dn_dict['depositor_email'])
-
-                authors = dn_dict['authors']
-                populate_response_dict['QID4'] = {"1": authors[0]}
-                # This populates Advisor info for Space Grant Deposits
-                if self.dict['survey_shortname'][survey_id_idx] == "Space Grant":
-                    populate_response_dict['QID11'] = {"1": authors[1]}
-            else:
-                _std_populate_response_dict()
-
-        use_survey_id = self.survey_ids[survey_id_idx]
-
-        return use_survey_id, populate_response_dict
-
     def generate_da_url(self, dn_dict) -> str:
         """Generate URL for Deposit Agreement"""
 
@@ -725,15 +631,13 @@ class Qualtrics:
         # summary
         figshare_description = df_curation['item']['description']
 
-        query_str_dict = {
-            "article_id": dn.name_dict["article_id"],
-            "curation_id": dn.name_dict["curation_id"],
-            "title": dn.name_dict["title"],
-            "depositor_name": dn.name_dict["simplify_fullName"],
-            "preferred_citation": citation_list,
-            "license": df_curation["item"]["license"]["name"],
-            "summary": figshare_description
-        }
+        query_str_dict = {"article_id": dn.name_dict["article_id"],
+                          "curation_id": dn.name_dict["curation_id"],
+                          "title": dn.name_dict["title"],
+                          "depositor_name": dn.name_dict["simplify_fullName"],
+                          "preferred_citation": citation_list,
+                          "license": df_curation["item"]["license"]["name"],
+                          "summary": figshare_description}
 
         # doi
         if not df_curation['item']['doi']:  # empty case
@@ -742,7 +646,7 @@ class Qualtrics:
             query_str_dict['doi'] = f"https://doi.org/{df_curation['item']['doi']}"
 
         # links
-        if not df_curation['item']['references']:  # not empty case
+        if not df_curation['item']['references']:  # empty case
             links = "<br>".join(df_curation['item']['references'])
             query_str_dict['links'] = links
 
@@ -754,90 +658,71 @@ class Qualtrics:
 
         return full_url
 
-    def find_qualtrics_readme(self, dn: DepositorName):
-        """Get Response ID based on a article_id,curation_id search"""
-
-        dn_dict = dn.name_dict
-        qualtrics_df = self.get_survey_responses(self.readme_survey_id)
-
-        # First perform search via article_id or curation_id
-        self.log.info("Attempting to identify using article_id or curation_id ...")
-        article_id = str(dn_dict['article_id'])
-        curation_id = str(dn_dict['curation_id'])
-
-        try:
-            response_df = qualtrics_df[(qualtrics_df['article_id'] == article_id) |
-                                       (qualtrics_df['curation_id'] == curation_id)]
-        except KeyError:
-            self.log.warn("article_id and curation_id not in qualtrics survey !")
-            response_df = pd.DataFrame()
-
-        if response_df.empty:
-            self.log.warn("Empty DataFrame")
-            raise ValueError
-        else:
-            self.log.info("Unique match based on article_id or curation_id !")
-            self.pandas_write_buffer(response_df[readme_cols_order])
-            if response_df.shape[0] == 1:
-                response_dict = df_to_dict_single(response_df)
-                self.log.info("Only one entry found!")
-                self.log.info(f"Survey completed on {response_dict['date_completed']}")
-                self.log.info(f" ... for {response_dict['article_id']}")
-                return response_dict['ResponseId'], response_df
-            else:
-                self.log.warn("Multiple entries found")
-                raise ValueError
-
     def fetch_readme_response(self, dn: DepositorName, save_metadata: bool = False):
         """Retrieve response to Qualtrics README form"""
 
-        if ResponseId:
-            response_df = self.get_survey_response(self.readme_survey_id, ResponseId)
-        else:
-            try:
-                ResponseId, response_df = self.find_qualtrics_readme(dn)
-                self.log.info(f"Qualtrics README ResponseID : {ResponseId}")
-            except ValueError:
-                self.log.warn("Error with retrieving ResponseId")
-                self.log.info("PROMPT: If you wish, you can manually enter ResponseId to retrieve.")
-                if self.interactive:
-                    ResponseId = input("PROMPT: An EMPTY RETURN will generate a custom Qualtrics link to provide ... ")
-                    self.log.info(f"RESPONSE: {ResponseId}")
-                else:
-                    self.log.info("Interactive mode disabled. Skipping manual input")
-                    ResponseId = ''
+        payload = {
+            "format": "csv",  # Allowed values: csv, json, ndjson, spss, tsv, xml
+            "compress": True,  # Compress the final export file as a ZIP file unless the export is small.
+            "limit": 25,  # Maximum number of responses to export.
+            "useLabels": True,  # Not for json, ndjson format - Export the answer choice text instead of its numeric value.
+            # NOTE: See https://api.qualtrics.com/6b00592b9c013-start-response-export#request-body
+            # for additional options. Customize this payload as much as needed.
+            "embeddedDataIds": self.dict.get("readme_embedded_data_ids", []),
+            "questionIds": self.dict.get("readme_question_ids", []),
+            # NOTE: providing `surveyMetadataIds` removes the responseId
+            "surveyMetadataIds": self.dict.get("readme_metadata_ids", []),
+        }
 
-                if ResponseId:
-                    response_df = self.get_survey_response(self.readme_survey_id, ResponseId)
-                else:
-                    response_df = pd.DataFrame()
-                    readme_url = self.generate_readme_url(dn)
-                    self.log.info(f"README URL: {readme_url}")
+        response_id = None
+        try:
+            progress_id, _ = self.start_response_export(self.readme_survey_id, payload)
+            file_id = self.check_export_progress_and_get_file_id(self.readme_survey_id, progress_id)
+            response_df = self.get_responses_from_file(self.readme_survey_id, file_id)
 
-        if response_df.empty:
-            self.log.warn("Empty DataFrame")
-            self.log.info("Filling with empty content")
-            readme_dict = {}
-            for field in readme_custom_content:
-                readme_dict[field] = 'nan'
-            readme_dict['references'] = []
-        else:
-            readme_dict = df_to_dict_single(response_df[readme_custom_content])
-            for key in readme_dict.keys():
-                if isinstance(readme_dict[key], float):
-                    readme_dict[key] = str(readme_dict[key])
+            if response_df is None or response_df.empty:
+                self.log.info(f"    No responses found for survey_id {self.readme_survey_id}.")
+                raise ValueError("No responses found for the README survey.")  # WARN: Raises exception
 
-            # Separate cite, contrib for list style
-            for field in ['cite', 'contrib']:
-                if readme_dict[field] != 'nan':
-                    readme_dict[field] = readme_dict[field].split('\n')
+            response_df = response_df.rename(columns=self.label_map)
 
-            # Markdown files, materials
-            for field in ['files', 'materials']:
-                if readme_dict[field] != 'nan':
-                    if readme_dict[field][0] == "'":
-                        readme_dict[field] = readme_dict[field][1:]
-                        self.log.debug(f"Removing extra single quote in {field} entry")
+            # First perform search via article_id or curation_id
+            self.log.info("Attempting to identify using article_id or curation_id ...")
+
+            filter_by = {"article_id": str(dn.article_id), "curation_id": str(dn.curation_id)}
+            response_id = self.get_matching_response_id(response_df, filter_by)
+            if response_id:
+                self.log.info(f"    Matched Response ID: {response_id}")
+            else:
+                self.log.info(f"    No matching response found for survey_id {self.readme_survey_id}.")
+        except Exception as e:
+            self.log.error(f"Error processing survey_id {self.readme_survey_id} for README: {e}")
+            response_df = pd.DataFrame()
+
+        self.log.info(f"Qualtrics README ResponseID : {response_id}")
+
+        if not response_id:
+            raise ValueError("No matching Readme response found.")  # WARN: Raises exception
+
+        response_df = response_df[response_df["ResponseId"] == response_id]
+        filtered_dict = response_df.astype(object).where(pd.notna(response_df), None).to_dict("records")[0]
+        if filtered_dict["cite"] is None:
+            filtered_dict["cite"] = filtered_dict["preferred_citation"]
+        if filtered_dict["Summary"] is not None:
+            filtered_dict["summary"] = filtered_dict["Summary"]
+
+        readme_custom_content = map(str.lower, self.label_map.values())
+        readme_dict = {col: filtered_dict.get(col) for col in readme_custom_content}
+
+        if readme_dict["cite"]:
+            if "<br>" in readme_dict["cite"] or "\n" in readme_dict["cite"]:
+                readme_dict["cite"] = readme_dict["cite"].replace("<br>", "\n")
+            readme_dict["cite"] = readme_dict["cite"].split("\n")
+
+        if readme_dict["contrib"]:
+            if "<br>" in readme_dict["contrib"] or "\n" in readme_dict["contrib"]:
+                readme_dict["contrib"] = readme_dict["contrib"].replace("<br>", "\n")
+            readme_dict["contrib"] = readme_dict["contrib"].split("\n")
 
         # Retrieve corresponding author info and append
         self.log.info("Appending Deposit Agreement's Corresponding Author metadata")
@@ -869,11 +754,8 @@ class Qualtrics:
 
         current_stage = self.mc.get_source_stage(dn.folderName)
 
-        root_directory = join(
-            self.curation_dict[self.curation_dict['parent_dir']],
-            current_stage,
-            dn.folderName
-        )
+        root_directory = join(self.curation_dict[self.curation_dict['parent_dir']],
+                              current_stage, dn.folderName)
         metadata_directory = self.curation_dict['folder_metadata']
 
         metadata.save_metadata(response_dict, out_file_prefix,
