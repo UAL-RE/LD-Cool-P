@@ -175,6 +175,7 @@ class Qualtrics:
 
         res: dict[str, Any] = response.json()  # WARN: Raises exception
 
+        # If request is successful
         if response.status_code == 200:
             return res.get("result", {})
 
@@ -593,9 +594,17 @@ class Qualtrics:
     def generate_da_url(self, dn_dict) -> str:
         """Generate URL for Deposit Agreement"""
 
+        if len(self.dict['survey_email']) != len(self.survey_ids):
+            raise ValueError("Survey email and survey ID lists have different lengths")
+
+        survey_emails = [
+            e.strip().lower()
+            for e in self.dict['survey_email']
+        ]
+
         survey_id_idx = 0
-        if dn_dict['depositor_email'] in self.dict['survey_email']:
-            survey_id_idx = self.dict['survey_email'].index(dn_dict['depositor_email'])
+        if dn_dict['depositor_email'].strip().lower() in survey_emails:
+            survey_id_idx = survey_emails.index(dn_dict['depositor_email'])
 
         use_survey_id = self.survey_ids[survey_id_idx]
 
@@ -607,10 +616,12 @@ class Qualtrics:
             "depositor_email": dn_dict["depositor_email"],
         }
 
-        full_url = f"{self.dict['generate_url']}{use_survey_id}?" + \
-                   urlencode(query_str_dict, safe=url_safe, quote_via=quote)
+        enc_str = json.dumps(query_str_dict, separators=(",", ":")).encode("utf-8")
+        q_eed = base64.urlsafe_b64encode(enc_str).decode("utf-8").rstrip("=")
 
-        return full_url
+        full_safe_url = f"{self.dict['generate_url']}{use_survey_id}?Q_EED={q_eed}"
+
+        return full_safe_url
 
     def generate_readme_url(self, dn):
         """Generate URL for README tool using Q_EED option"""
@@ -631,12 +642,13 @@ class Qualtrics:
         # summary
         figshare_description = df_curation['item']['description']
 
-        query_str_dict = {"article_id": dn.name_dict["article_id"],
-                          "curation_id": dn.name_dict["curation_id"],
+        query_str_dict = {"article_id": str(dn.name_dict["article_id"]),
+                          "curation_id": str(dn.name_dict["curation_id"]),
                           "title": dn.name_dict["title"],
                           "depositor_name": dn.name_dict["simplify_fullName"],
                           "preferred_citation": citation_list,
                           "license": df_curation["item"]["license"]["name"],
+                          # Not sure about the url if summary is too long.
                           "summary": figshare_description}
 
         # doi
@@ -650,13 +662,12 @@ class Qualtrics:
             links = "<br>".join(df_curation['item']['references'])
             query_str_dict['links'] = links
 
-        enc_str = json.dumps(query_str_dict).encode("utf-8")
-        q_eed = base64.urlsafe_b64encode(enc_str).decode("utf-8")
+        enc_str = json.dumps(query_str_dict, separators=(",", ":")).encode("utf-8")
+        q_eed = base64.urlsafe_b64encode(enc_str).decode("utf-8").rstrip("=")
 
-        full_url = f"{self.dict['generate_url']}{self.readme_survey_id}?" + \
-                   'Q_EED=' + q_eed
+        full_safe_url = f"{self.dict['generate_url']}{self.readme_survey_id}?Q_EED={q_eed}"
 
-        return full_url
+        return full_safe_url
 
     def fetch_readme_response(self, dn: DepositorName, save_metadata: bool = False):
         """Retrieve response to Qualtrics README form"""
