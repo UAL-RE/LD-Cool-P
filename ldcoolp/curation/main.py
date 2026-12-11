@@ -143,8 +143,7 @@ class PrerequisiteWorkflow:
         self.mc.move_to_next(self.dn.folderName)
 
 
-def workflow(article_id, browser=True, log=None,
-             config_dict=config_default_dict, metadata_only=False):
+def workflow(article_id, log=None, config_dict=config_default_dict, metadata_only=False):
     """
     Purpose:
       This function follows our initial set-up to:
@@ -155,7 +154,6 @@ def workflow(article_id, browser=True, log=None,
        5. Check the README file
 
     :param article_id: str or int, Figshare article id
-    :param browser: bool indicates opening a web browser for Qualtrics survey. Default: True
     :param log: logger.LogClass object. Default is stdout via python logging
     :param config_dict: dict of dict with hierarchy of sections
            (figshare, curation, qualtrics) follow by options
