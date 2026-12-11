@@ -164,9 +164,8 @@ class Qualtrics:
         """
         Handle and validate a Qualtrics API response.
 
-        Checks for HTTP errors, parses the JSON response payload, validates 
-        the internal Qualtrics status (ensuring '200 - OK'), logs and raises any errors, 
-        and returns the resulting data dictionary.
+        Checks for HTTP errors, parses the JSON response payload, logs and raises
+        any errors, and returns the resulting data dictionary.
 
         :param response: The requests.Response object returned from an API call.
         :return: A dictionary containing the response result data.
@@ -396,8 +395,7 @@ class Qualtrics:
 
             return str(response_data["ResponseId"].iloc[int(selection)])
 
-        # If no matching responses are found, log a warning and return an empty string
-        self.log.warning("No matching responses found.")
+        # If no matching responses are found, return an empty string
         return ""
 
     def get_raw_survey_response(self, survey_id: str, response_id: str) -> dict[str, Any]:
@@ -534,7 +532,7 @@ class Qualtrics:
                 continue
 
         if not survey_id or not response_id:
-            raise ValueError("No matching deposit agreement response found across all surveys.")  # WARN: Raises exception
+            raise SystemExit("No matching deposit agreement response found across all surveys.")  # WARN: Raises exception
 
         self.da_survey_id = survey_id
         self.da_response_id = response_id
@@ -574,11 +572,7 @@ class Qualtrics:
         self.log.info("")
         self.log.info("** GENERATING DEPOSIT AGREEMENT (Version 2.0) **")
 
-        try:
-            self.da_metadata = self.fetch_deposit_agreement_metadata(dn)
-        except ValueError as e:
-            self.log.error(f"Error fetching deposit agreement metadata: {e}")
-            raise
+        self.da_metadata = self.fetch_deposit_agreement_metadata(dn)
 
         pdf_output_path = join(output_path, 'Deposit_Agreement.pdf')
 
@@ -750,6 +744,9 @@ class Qualtrics:
         readme_dict["corr_author_fullname"] = DA_dict[0]
         readme_dict["corr_author_email"] = DA_dict[1]
         readme_dict["corr_author_affil"] = DA_dict[2]
+
+        # Ensure converting None to "nan" for consistency in the readme_dict
+        readme_dict = {k: v if v is not None else "nan" for k, v in readme_dict.items()}
 
         # Save Qualtrics README metadata
         if save_metadata:

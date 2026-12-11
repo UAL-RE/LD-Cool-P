@@ -168,7 +168,11 @@ def workflow(article_id, log=None, config_dict=config_default_dict, metadata_onl
         pw = PrerequisiteWorkflow(article_id, log=log,
                                   config_dict=config_dict,
                                   metadata_only=metadata_only)
-    except SystemError:
+    except ValueError as e:
+        log.warning(str(e))
+        return
+    except Exception as e:
+        log.error(str(e))
         return
 
     # Perform prerequisite workflow if dataset is entirely new
@@ -192,11 +196,17 @@ def workflow(article_id, log=None, config_dict=config_default_dict, metadata_onl
         )
         log.debug(f"out_path: {out_path}")
         q = Qualtrics(config_dict=config_dict, log=log)
-        q.generate_deposit_agreement_v2(pw.dn, out_path)
-
-        # Check for README file and create one if it does not exist
-        rc = ReadmeClass(pw.dn, log=log, config_dict=config_dict, q=q)
         try:
+            q.generate_deposit_agreement_v2(pw.dn, out_path)
+        except SystemExit as msg:
+            log.warning(msg)
+            return
+        except Exception as e:
+            log.warning(str(e))
+
+        try:
+            # Check for README file and create one if it does not exist
+            rc = ReadmeClass(pw.dn, log=log, config_dict=config_dict, q=q)
             rc.main()
 
             # Move to next curation stage, 2.UnderReview curation folder
@@ -211,4 +221,7 @@ def workflow(article_id, log=None, config_dict=config_default_dict, metadata_onl
         except SystemExit as msg:
             log.warning(msg)
             log.info(" > To construct, run the `update_readme` command")
-
+            return
+        except Exception as e:
+            log.error(f"Error occurred during README check: {e}")
+            return
