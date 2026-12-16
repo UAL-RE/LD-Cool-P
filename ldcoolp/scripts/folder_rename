@@ -76,8 +76,11 @@ if __name__ == '__main__':
 
         print(f"Retrieving {article_id} {curation_id} ({article_status})")
 
-        dn = DepositorName(article_id, fs_admin, curation_id=curation_id,
-                           verbose=False)
+        try:
+            dn = DepositorName(article_id, fs_admin, curation_id=curation_id, verbose=False)
+        except Exception as e:
+            print(f"WARNING: {e}")
+            continue
 
         old_name = old_folder_name(dn.name_dict)
         new_name = dn.folderName

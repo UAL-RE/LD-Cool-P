@@ -11,7 +11,7 @@ from datetime import date
 from redata.commons import logger
 from ldcoolp_figshare import FigshareInstituteAdmin
 from ldcoolp.curation.api import qualtrics
-from ldcoolp.curation import depositor_name
+from ldcoolp.curation.depositor_name import DepositorName
 from ldcoolp.config import dict_load
 from ldcoolp.curation.email import urls
 
@@ -81,7 +81,11 @@ if __name__ == '__main__':
 
     q = qualtrics.Qualtrics(config_dict=config_dict, log=log)
 
-    dn = depositor_name.DepositorName(args.article_id, fs_admin, verbose=False)
+    try:
+        dn = DepositorName(args.article_id, fs_admin, verbose=False)
+    except Exception as e:
+        log.warning(e)
+        exit(1)
 
     full_url = q.generate_da_url(dn.name_dict)
     log.info("URL for Deposit Agreement form: ")

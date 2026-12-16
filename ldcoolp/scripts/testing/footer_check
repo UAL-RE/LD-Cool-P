@@ -122,8 +122,7 @@ if __name__ == '__main__':
             print(f"Getting: {article}, v{version}")
 
             try:
-                dn = DepositorName(article, fs_admin, curation_id=curation_id,
-                                   log=log)
+                dn = DepositorName(article, fs_admin, curation_id=curation_id, log=log)
                 working_path = join(footer_dir, "1.ToDo", dn.folderName)
                 for folder in ['DATA', 'METADATA']:
                     dir0 = join(working_path, folder)
