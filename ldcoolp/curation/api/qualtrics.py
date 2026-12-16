@@ -181,7 +181,7 @@ class Qualtrics:
         status = res["meta"]["httpStatus"]
         err_res = res["meta"].get("error", {}).get("errorMessage", "Unknown error")
         err_msg = f"Qualtrics Error: {status}: {err_res}"
-        raise Exception(err_msg)  # WARN: Raises exception
+        raise Exception(err_msg)
 
     def get_raw_survey(self, survey_id: str) -> dict[str, Any]:
         """
@@ -252,7 +252,7 @@ class Qualtrics:
                 error = result.get("error", {})
                 err_msg = f"Qualtrics Export Failed: {error}"
                 self.log.error(err_msg)
-                raise Exception(err_msg)  # WARN: Raises exception
+                raise Exception(err_msg)
 
             time.sleep(3)
             self.log.info("...")
@@ -532,7 +532,7 @@ class Qualtrics:
                 continue
 
         if not survey_id or not response_id:
-            raise SystemExit("No matching deposit agreement response found across all surveys.")  # WARN: Raises exception
+            raise SystemExit("No matching deposit agreement response found across all surveys.")
 
         self.da_survey_id = survey_id
         self.da_response_id = response_id
@@ -550,7 +550,7 @@ class Qualtrics:
         if not (merged_qa or embedded_data):
             err_msg = "Either question-answer pairs or embedded data is missing for the given survey response."
             self.log.error(err_msg)
-            raise ValueError(err_msg)  # WARN: Raises exception
+            raise ValueError(err_msg)
 
         self.da_metadata = {"merged_qa": merged_qa, "embedded_data": embedded_data}
         return self.da_metadata
@@ -686,7 +686,7 @@ class Qualtrics:
 
             if response_df is None or response_df.empty:
                 self.log.info(f"    No responses found for survey_id {self.readme_survey_id}.")
-                raise ValueError("No responses found for the README survey.")  # WARN: Raises exception
+                raise ValueError(f"No responses found for the README survey_id {self.readme_survey_id}.")
 
             response_df = response_df.rename(columns=self.label_map)
 
@@ -706,7 +706,7 @@ class Qualtrics:
         self.log.info(f"Qualtrics README ResponseID : {response_id}")
 
         if not response_id:
-            raise ValueError("No matching Readme response found.")  # WARN: Raises exception
+            raise ValueError("No matching Readme response found.")
 
         response_df = response_df[response_df["ResponseId"] == response_id]
         filtered_dict = response_df.astype(object).where(pd.notna(response_df), None).to_dict("records")[0]
