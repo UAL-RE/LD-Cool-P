@@ -244,7 +244,7 @@ class DepositAgreementBuilder:
             question_text = qa_data["questionText"]
             label = qa_data.get("questionLabel")
 
-            if label == "SectionHeader":
+            if "SectionHeader" in label:
                 if page_break_flag:
                     pdf.add_page()
 
@@ -256,7 +256,7 @@ class DepositAgreementBuilder:
                 pdf.ln()
                 page_break_flag = True
 
-            elif label == "Info":
+            elif "Info" in label:
                 pdf.write_html(
                     question_text,
                     li_prefix_color=COLOR_RGB_BLACK,
@@ -264,7 +264,7 @@ class DepositAgreementBuilder:
                 )
                 pdf.ln()
 
-            elif label == "Question":
+            elif "Question" in label:
                 if not qa_data.get("answer"):
                     continue
 
