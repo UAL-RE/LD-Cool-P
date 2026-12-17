@@ -10,7 +10,7 @@ from datetime import date
 
 from redata.commons import logger
 from ldcoolp_figshare import FigshareInstituteAdmin
-from ldcoolp.curation import depositor_name
+from ldcoolp.curation.depositor_name import DepositorName
 
 # Version and branch info
 from ldcoolp import __version__, CODE_NAME
@@ -91,8 +91,11 @@ if __name__ == '__main__':
 
     log.info("Populating depositor_name and titles ...")
     for ii in range(len(pending_curation_df)):
-        dn = depositor_name.DepositorName(pending_curation_article[ii],
-                                          fs_admin, verbose=False)
+        try:
+            dn = DepositorName(pending_curation_article[ii], fs_admin, verbose=False)
+        except Exception as e:
+            log.warning(e)
+            continue
 
         depositor_names[ii] = dn.name_dict['simplify_fullName']
         titles[ii] = dn.name_dict['title'][:30] + "..."

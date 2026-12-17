@@ -78,6 +78,9 @@ class DepositorName:
         # This retrieves basic curation information for article (this includes all curation)
         cur_df = self.fs_admin.get_curation_list(article_id=self.article_id)
 
+        if cur_df.empty:
+            raise ValueError(f"article_id {self.article_id} not found.")
+
         # By default it retrieves the most recent one
         cur_loc_dict = df_to_dict_single(cur_df)
 

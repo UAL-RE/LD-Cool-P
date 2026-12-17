@@ -391,7 +391,7 @@ class ReadmeClass:
         self.log.info("")
         self.log.info("** IDENTIFYING README FORM RESPONSE **")
 
-        readme_dict = self.q.retrieve_qualtrics_readme(self.dn)
+        readme_dict = self.q.fetch_readme_response(self.dn)
 
         return readme_dict
 

@@ -45,7 +45,7 @@
             "seq_no": 5,
             "questionName": "Q5",
             "questionType": "TE-FORM",
-            "questionLabel": "Question",
+            "questionLabel": "Question,CorrAuthor",
             "questionText": "<b>Please enter the information about the Corresponding Author who has designated you as the Authorized Depositor.</b>",
             "formQuestions": [
                 "Full Name",

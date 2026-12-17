@@ -8,9 +8,9 @@ from ldcoolp.curation.pdf_generator import DepositAgreementBuilder
 
 
 def test_pdf_generator(tmp_path: Path) -> None:
-    print("#####  pdf_generator config check  #####")
-    for key, value in config_default_dict["pdf_generator"].items():
-        print(f"{key}: {value}; type: {type(value)}")
+    # print("#####  pdf_generator config check  #####")
+    # for key, value in config_default_dict["pdf_generator"].items():
+    #     print(f"{key}: {value}; type: {type(value)}")
 
     data_path = Path(__file__).parent / "test_data" / "test_da_metadata.json"
 

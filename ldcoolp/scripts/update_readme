@@ -94,7 +94,11 @@ if __name__ == '__main__':
     for ii in range(len(articles)):
         log.info(f"Updating README.txt for : {articles[ii]} ...")
 
-        dn = DepositorName(articles[ii], fs_admin, log=log)
+        try:
+            dn = DepositorName(articles[ii], fs_admin, log=log)
+        except Exception as e:
+            log.warning(e)
+            continue
 
         # Run pre-req steps
         rc = readme.ReadmeClass(dn, config_dict=config_dict, update=True,
