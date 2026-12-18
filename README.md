@@ -139,7 +139,7 @@ You can confirm installation via `mamba list`
 (curation) $ mamba list ldcoolp
 ```
 
-You should see that the version is `1.4.0`.
+You should see that the version is `2.0.0`.
 
 ### Configuration Settings
 

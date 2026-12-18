@@ -1,4 +1,16 @@
 # Changelog
+## What's Changed
+## [v2.0.0](https://github.com/UAL-RE/LD-Cool-P/tree/v2.0.0) (2026-12-18)
+* Feature: Deposit Agreement PDF generator by @AlimusSifar in https://github.com/UAL-RE/LD-Cool-P/pull/294
+* Feature: Capturing folder structure by @HafeezOJ in https://github.com/UAL-RE/LD-Cool-P/pull/295
+* Enhancement: Fetch new readme survey data by @AlimusSifar in https://github.com/UAL-RE/LD-Cool-P/pull/297
+* Fix: Include more funders in funders macro by @HafeezOJ in https://github.com/UAL-RE/LD-Cool-P/pull/298
+
+## New Contributors
+* @AlimusSifar made their first contribution in https://github.com/UAL-RE/LD-Cool-P/pull/294
+
+**Full Changelog**: https://github.com/UAL-RE/LD-Cool-P/compare/v1.4.0...v2.0.0
+
 ## [v1.4.0](https://github.com/UAL-RE/LD-Cool-P/tree/v1.4.0) (2025-12-11)
 * Enhancement: Update to Python 3.13 by @HafeezOJ in https://github.com/UAL-RE/LD-Cool-P/pull/288
 
